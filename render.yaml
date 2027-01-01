@@ -14,6 +14,9 @@ services:
         value: "24"
       - key: MONGODB_URI
         sync: false
+      # This project has its own database, separate from any other on the same cluster.
+      - key: MONGODB_DB
+        value: DemoVoiceAgent
       - key: JWT_SECRET
         generateValue: true
       # Must equal the secret "inbound_tool_token" in the voice console.

@@ -34,7 +34,8 @@ if (!env.STATIC_NUMBER) console.warn('Note: STATIC_NUMBER is not set; the dashbo
 if (!env.GROK_API_KEY) console.warn('Note: GROK_API_KEY is not set; "Draft with AI" will be unavailable.');
 
 // Keep a few connections open so requests never wait for a new connection to the remote database.
-await mongoose.connect(env.MONGODB_URI, { minPoolSize: 5, maxPoolSize: 20, maxIdleTimeMS: 0 });
+// MONGODB_DB, when set, picks the database and overrides the name in MONGODB_URI.
+await mongoose.connect(env.MONGODB_URI, { dbName: env.MONGODB_DB || undefined, minPoolSize: 5, maxPoolSize: 20, maxIdleTimeMS: 0 });
 const grok = createGrokClient({ apiKey: env.GROK_API_KEY, model: env.GROK_MODEL || 'grok-4.7' });
 
 const port = Number(env.PORT) || 3002;
