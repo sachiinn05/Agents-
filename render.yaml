@@ -1,0 +1,24 @@
+# Render Blueprint: one web service runs the API and serves the dashboard.
+# Values marked "sync: false" are typed into Render when you create the Blueprint. Never put secrets in this file.
+services:
+  - type: web
+    name: demo-voice-agent
+    runtime: node
+    region: singapore
+    plan: free # sleeps after 15 idle minutes; use a paid plan before taking real calls
+    buildCommand: npm ci --prefix frontend --include=dev && npm run build --prefix frontend && npm ci --prefix backend --omit=dev
+    startCommand: node backend/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # Must equal the secret "inbound_tool_token" in the voice console.
+      - key: INBOUND_TOOL_TOKEN
+        sync: false
+      # Must equal the ?token= value in the deployment's webhook URL.
+      - key: WEBHOOK_URL_TOKEN
+        sync: false

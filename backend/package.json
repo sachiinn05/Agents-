@@ -1,0 +1,25 @@
+{
+  "name": "demo-voice-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "setup:webhook": "node scripts/setup-webhook.js",
+    "check": "node scripts/check.js",
+    "copy:collections": "node scripts/copy-collections.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.24.12",
+    "nodemailer": "^10.6.4"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^10.4.3"
+  }
+}
