@@ -18,6 +18,7 @@ import { Lead, LEAD_STATUSES } from './models/Lead.js';
 import { Meeting } from './models/Meeting.js';
 import { parseWhen, formatWhen, buildIcs, inviteText, daySlots } from './meetings.js';
 import { createDummyNotifier, sendConfirmation } from './notify.js';
+import { createFollowUps, publicFollowUp } from './followup.js';
 import { summarizeCall, extractDetails } from './summary.js';
 
 const E164 = /^\+[1-9]\d{6,14}$/;
@@ -88,7 +89,7 @@ function callReason(c) {
   return first ? first.text.trim().slice(0, 300) : '';
 }
 const publicCall = (c) => ({
-  id: c.id, startedAt: c.startedAt ?? c.createdAt, duration: c.duration, outcome: c.outcome,
+  id: c.id, direction: c.direction ?? 'inbound', startedAt: c.startedAt ?? c.createdAt, duration: c.duration, outcome: c.outcome,
   reason: callReason(c), summary: c.summary, transcript: c.transcript ?? [],
 });
 
@@ -96,7 +97,7 @@ const publicLead = (l) => ({
   id: l.id, name: l.name, phone: l.phone, email: l.email, reason: l.reason, notes: l.notes, status: l.status, source: l.source,
   interested: Boolean(l.interested), interest: l.interest ?? '',
   agent: l.agent ? String(l.agent) : null, call: l.call ? String(l.call) : null,
-  lastCallAt: l.lastCallAt, createdAt: l.createdAt, notifications: l.notifications,
+  doNotCall: Boolean(l.doNotCall), lastCallAt: l.lastCallAt, createdAt: l.createdAt, notifications: l.notifications,
 });
 
 function validateLead(b, { partial = false } = {}) {
@@ -105,10 +106,11 @@ function validateLead(b, { partial = false } = {}) {
   if (b.phone && !E164.test(b.phone)) errors.push('phone must be in E.164 format, e.g. +919876543210');
   if (b.email && !EMAIL.test(b.email)) errors.push('enter a valid email');
   if (b.status !== undefined && !LEAD_STATUSES.includes(b.status)) errors.push(`status must be one of ${LEAD_STATUSES.join(', ')}`);
+  if (b.doNotCall !== undefined && typeof b.doNotCall !== 'boolean') errors.push('doNotCall must be true or false');
   if (String(b.notes ?? '').length > 2000 || String(b.name ?? '').length > 200) errors.push('text is too long');
   return errors;
 }
-const LEAD_FIELDS = ['name', 'phone', 'email', 'reason', 'notes', 'status'];
+const LEAD_FIELDS = ['name', 'phone', 'email', 'reason', 'notes', 'status', 'doNotCall'];
 const pickLead = (b) => Object.fromEntries(LEAD_FIELDS.filter((f) => b[f] !== undefined).map((f) => [f, typeof b[f] === 'string' ? b[f].trim() : b[f]]));
 
 // Same person = same phone number, else the lead already made on this call.
@@ -258,12 +260,15 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
         const text = (a.closedMessage.trim() || CLOSED_TEXT).replaceAll('{{org}}', a.orgName).replaceAll('{{open}}', hour12(a.openTime)).replaceAll('{{close}}', hour12(a.closeTime));
         return res.json({ org_name: a.orgName, agent_name: a.agentName, greeting: text, instructions: 'Say the greeting, then politely end the call. Do not answer any questions.', language: a.language, transfer_number: '' });
       }
+      // The voice agent has no clock of its own, and needs the date to turn "tomorrow" into a real day.
+      const local = new Date(Date.now() + offsetMin * 60000);
+      const today = `Today is ${local.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })} (${local.toISOString().slice(0, 10)}).\n\n`;
       const facts = a.knowledge.trim() ? `\n\nFacts you may use:\n${a.knowledge.trim()}` : '';
       res.json({
         org_name: a.orgName,
         agent_name: a.agentName,
         greeting: a.greeting.replaceAll('{{org}}', a.orgName),
-        instructions: a.instructions + facts,
+        instructions: today + a.instructions + facts,
         language: a.language,
         transfer_number: a.transferNumber,
       });
@@ -275,7 +280,7 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
   const localIso = (d) => new Date(d.getTime() + offsetMin * 60000).toISOString();
   const publicMeeting = (m) => ({
     id: String(m._id), name: m.name, phone: m.phone, email: m.email, purpose: m.purpose, startsAt: m.startsAt, durationMin: m.durationMin,
-    location: m.location, status: m.status, lead: m.lead ? String(m.lead) : null, whenText: formatWhen(m.startsAt, offsetMin), notifications: m.notifications,
+    location: m.location, status: m.status, lead: m.lead ? String(m.lead) : null, whenText: formatWhen(m.startsAt, offsetMin), notifications: m.notifications, followUp: publicFollowUp(m),
     // Day and time in the business's timezone, so the calendar is right wherever it is opened.
     localDate: localIso(m.startsAt).slice(0, 10), localTime: localIso(m.startsAt).slice(11, 16),
   });
@@ -417,6 +422,18 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
     } catch (e) { next(e); }
   });
 
+  // ---- Booking follow-up calls (outbound) -------------------------------------------
+  const followUps = createFollowUps({ config, sarvam, grok, offsetMin, pullRecording: (id) => pullWithRetry(id) });
+  // The voice platform posts the result of each call here. The secret token in the URL proves it is ours.
+  app.post('/api/outbound/webhook', async (req, res, next) => {
+    try {
+      if (!config.webhookUrlToken || !safeEqual(req.query.token, config.webhookUrlToken)) return res.status(401).json({ error: 'unauthorized' });
+      const f = await followUps.saveResult(req.body);
+      if (!f) return res.status(404).json({ error: 'unknown call' });
+      res.json({ ok: true });
+    } catch (e) { next(e); }
+  });
+
   // ---- Accounts --------------------------------------------------------------------
 
   app.post('/api/auth/signup', async (req, res, next) => {
@@ -503,7 +520,8 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
     try {
       const live = await liveDoc();
       const a = live?.agent ? await Agent.findById(live.agent) : null;
-      res.json({ offsetMin, number: config.staticNumber || '', someoneLive: Boolean(a), mineId: a && String(a.owner) === req.userId ? String(a._id) : null });
+      const blocked = await followUps.blockedReason(req.userId);
+      res.json({ followUp: { allowed: !blocked, reason: blocked, ...followUps.hours }, offsetMin, number: config.staticNumber || '', someoneLive: Boolean(a), mineId: a && String(a.owner) === req.userId ? String(a._id) : null });
     } catch (e) { next(e); }
   });
 
@@ -538,7 +556,7 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
       const calls = await Call.aggregate([
         { $match: { owner: new mongoose.Types.ObjectId(req.userId) } },
         { $addFields: { at: { $ifNull: ['$startedAt', '$createdAt'] } } },
-        { $project: { at: 1, agent: 1, caller: 1, duration: 1, outcome: 1, reason: 1, summary: 1, appId: 1, recordingFileId: 1, recordingUrl: 1, lines: { $size: { $ifNull: ['$transcript', []] } } } },
+        { $project: { at: 1, agent: 1, direction: 1, caller: 1, duration: 1, outcome: 1, reason: 1, summary: 1, appId: 1, recordingFileId: 1, recordingUrl: 1, lines: { $size: { $ifNull: ['$transcript', []] } } } },
         { $sort: { at: -1 } }, { $limit: 200 },
       ]);
       const [agents, leads] = await Promise.all([
@@ -549,7 +567,7 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
       const byPhone = new Map(leads.filter((l) => l.phone).map((l) => [l.phone, l])), byCall = new Map(leads.filter((l) => l.call).map((l) => [String(l.call), l]));
       res.json(calls.map((c) => {
         const lead = byPhone.get(c.caller) ?? byCall.get(String(c._id));
-        return { id: String(c._id), caller: c.caller ?? '', startedAt: c.at, duration: c.duration, outcome: c.outcome, reason: c.reason ?? '', summary: c.summary ?? '', orgName: orgs.get(String(c.agent)) ?? '', lead: lead ? { id: String(lead._id), name: lead.name } : null, lines: c.lines, hasRecording: hasRecording(c) };
+        return { id: String(c._id), direction: c.direction ?? 'inbound', caller: c.caller ?? '', startedAt: c.at, duration: c.duration, outcome: c.outcome, reason: c.reason ?? '', summary: c.summary ?? '', orgName: orgs.get(String(c.agent)) ?? '', lead: lead ? { id: String(lead._id), name: lead.name } : null, lines: c.lines, hasRecording: hasRecording(c) };
       }));
     } catch (e) { next(e); }
   });
@@ -709,8 +727,42 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
     return m;
   };
   const orgOf = async (m) => (m.agent ? (await Agent.findById(m.agent))?.orgName : '') || 'our team';
+  // A meeting added by hand, with its lead. No invite goes out: "Resend invite" sends one when wanted.
+  api.post('/meetings', async (req, res, next) => {
+    try {
+      const b = req.body ?? {};
+      const phone = callerPhone({ phone: b.phone });
+      const startsAt = parseWhen(b.date, b.time, offsetMin);
+      const errors = validateLead({ name: b.name, email: b.email, notes: b.notes, phone });
+      if (!phone) errors.push('enter a phone number with country code, e.g. +919876543210');
+      if (!startsAt) errors.push('choose a date and time for the meeting');
+      else if (startsAt <= new Date()) errors.push('choose a meeting time in the future');
+      if (errors.length) return res.status(400).json({ errors });
+      const live = await Live.findOne({ key: 'static-number' }).lean();
+      const a = (live?.agent && await Agent.findOne({ _id: live.agent, owner: req.userId })) || await Agent.findOne({ owner: req.userId }).sort({ _id: -1 });
+      if (!a) return res.status(400).json({ error: 'Create an assistant first' });
+      const durationMin = clampDuration(b.durationMin);
+      let busy;
+      try { busy = await busyBetween(calendar, req.userId, startsAt, new Date(startsAt.getTime() + durationMin * 60000)); }
+      catch (e) { console.error('calendar check failed:', e.message); return res.status(502).json({ error: 'Could not check the calendar. Try again' }); }
+      if (clashes(busy, startsAt, durationMin)) return res.status(409).json({ error: 'That time is already booked. Choose another time' });
+
+      const given = pickLead({ name: b.name, email: b.email, reason: b.reason, notes: b.notes });
+      const lead = (await findLead(req.userId, { phone })) ?? new Lead({ owner: req.userId, phone, source: 'manual', agent: a._id });
+      for (const [k, v] of Object.entries(given)) if (v) lead[k] = v;
+      if (lead.status === 'new') lead.status = 'qualified';
+      await lead.save();
+      const m = await Meeting.create({ owner: req.userId, agent: a._id, lead: lead._id, name: lead.name, phone, email: lead.email, purpose: given.reason || '', startsAt, durationMin, location: config.meetingLink || '', uid: `${crypto.randomUUID()}@inbound-voice-agent` });
+      res.status(201).json(publicMeeting(m));
+    } catch (e) { next(e); }
+  });
   api.post('/meetings/:id/resend', async (req, res, next) => {
     try { const m = await myMeeting(req, res); if (!m) return; if (m.status !== 'booked') return res.status(400).json({ error: 'this meeting is cancelled' }); await sendInvite(m, await orgOf(m)); res.json(publicMeeting(m)); } catch (e) { next(e); }
+  });
+  // Rings the person who booked and asks them to confirm.
+  api.post('/meetings/:id/follow-up', async (req, res, next) => {
+    try { const m = await myMeeting(req, res); if (!m) return; res.json(publicMeeting(await followUps.start(m, req.userId))); }
+    catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); next(e); }
   });
   api.post('/meetings/:id/cancel', async (req, res, next) => {
     try { const m = await myMeeting(req, res); if (!m) return; m.status = 'cancelled';

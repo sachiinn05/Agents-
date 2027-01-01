@@ -37,3 +37,14 @@ services:
       # Must equal the ?token= value in the deployment's webhook URL.
       - key: WEBHOOK_URL_TOKEN
         sync: false
+      # Booking follow-up calls (see FOLLOW_UP_CALLS.md). Off until all are set.
+      - key: PUBLIC_URL
+        sync: false
+      - key: SARVAM_OUTBOUND_APP_ID
+        sync: false
+      - key: SARVAM_OUTBOUND_APP_VERSION
+        sync: false
+      - key: SARVAM_CONNECTION_ID
+        sync: false
+      - key: OUTBOUND_ALLOWED_EMAILS
+        sync: false

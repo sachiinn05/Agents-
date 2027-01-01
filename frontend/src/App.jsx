@@ -69,9 +69,9 @@ export default function App() {
         {loadError && <p className="err" role="alert">Could not load your data: {loadError}</p>}
         {!ready && !loadError && <p className="sub">Loading...</p>}
         {ready && page === 'overview' && <Overview live={live} agents={agents} go={go} />}
-        {ready && page === 'leads' && (id ? <LeadPage key={id} id={id} onBack={() => go('leads')} /> : <Leads onLead={(x) => go('leads', x)} />)}
+        {ready && page === 'leads' && (id ? <LeadPage key={id} id={id} followUp={live.followUp} onBack={() => go('leads')} /> : <Leads followUp={live.followUp} offsetMin={live.offsetMin} onLead={(x) => go('leads', x)} />)}
         {ready && page === 'calls' && <Calls />}
-        {ready && page === 'bookings' && <Meetings offsetMin={live.offsetMin} onLead={(x) => go('leads', x)} />}
+        {ready && page === 'bookings' && <Meetings followUp={live.followUp} offsetMin={live.offsetMin} onLead={(x) => go('leads', x)} />}
         {ready && page === 'assistants' && !id && (
           <Home agents={agents} live={live} onChanged={load} onNew={() => go('assistants', 'new')}
             onOpen={(x) => go('assistants', x)} onCalls={(x) => go('assistants', x, 'calls')} />

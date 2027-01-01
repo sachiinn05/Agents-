@@ -5,11 +5,11 @@ import Avatar from './Avatar.jsx';
 import Blank from './Blank.jsx';
 import { STATUSES, cap, when, dayLabel, time12 } from './lib.js';
 
-const EMPTY = { name: '', phone: '', email: '', reason: '', notes: '' };
+const EMPTY = { name: '', phone: '', email: '', reason: '', notes: '', meeting: false, date: '', time: '11:00' };
 const why = (l) => l.interest || l.reason || l.lastCall?.reason || '';
 const booking = (m) => `${dayLabel(m.localDate, { day: 'numeric', month: 'short' })}, ${time12(m.localTime)}`;
 
-export default function Leads({ onLead }) {
+export default function Leads({ followUp, offsetMin = 330, onLead }) {
   const [data, setData] = useState(null);
   const [view, setView] = useState('table');
   const [filter, setFilter] = useState('all');
@@ -28,7 +28,24 @@ export default function Leads({ onLead }) {
     setBusy(true); setError('');
     try { await fn(); await load(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
-  const add = (e) => { e.preventDefault(); run(async () => { await api('/leads', { method: 'POST', body: form }); setForm(null); }); };
+  const tomorrow = () => new Date(Date.now() + (offsetMin + 1440) * 60000).toISOString().slice(0, 10);
+  async function add(e) {
+    e.preventDefault();
+    const callNow = e.nativeEvent.submitter?.value === 'call';
+    const { meeting, date, time, ...lead } = form;
+    if (!meeting) return run(async () => { await api('/leads', { method: 'POST', body: lead }); setForm(null); });
+    if (callNow && !confirm(`Call ${lead.name || lead.phone} on ${lead.phone} now?\n\nThis is a real phone call.`)) return;
+    setBusy(true); setError('');
+    try {
+      const m = await api('/meetings', { method: 'POST', body: { ...lead, date, time } });
+      setForm(null); // saved: trying again from the form would book it twice
+      let problem = '';
+      if (callNow) try { await api(`/meetings/${m.id}/follow-up`, { method: 'POST' }); } catch (x) { problem = x.message; }
+      if (callNow && !problem) return onLead(m.lead); // the lead's page shows the call as it happens
+      await load();
+      if (problem) setError(`The lead and meeting are saved, but the call did not start: ${problem}`);
+    } catch (x) { setError(x.message); } finally { setBusy(false); }
+  }
   const setStatus = (id, status) => run(() => api(`/leads/${id}`, { method: 'PUT', body: { status } }));
   function drop(status) {
     const l = data.leads.find((x) => x.id === drag?.id);
@@ -126,7 +143,18 @@ export default function Leads({ onLead }) {
               <label>Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
               <label>What they need<input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>
               <label>Notes<textarea rows="3" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
-              <button className="btn" disabled={busy}>Save lead</button>
+              <label className="check"><input type="checkbox" checked={form.meeting} onChange={(e) => setForm({ ...form, meeting: e.target.checked, date: form.date || tomorrow() })} />Add a meeting</label>
+              {form.meeting && (
+                <div className="two">
+                  <label>Date<input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
+                  <label>Time<input type="time" required value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} /></label>
+                </div>
+              )}
+              {form.meeting && !followUp?.allowed && followUp?.reason && <p className="sub">Calling is off: {followUp.reason}</p>}
+              <div className="rowbtns">
+                {form.meeting && followUp?.allowed && <button className="btn" value="call" disabled={busy || !form.phone.trim()}>Save and call now</button>}
+                <button className={`btn ${form.meeting && followUp?.allowed ? 'quiet' : ''}`} value="save" disabled={busy}>Save lead</button>
+              </div>
             </div>
           </form>
         </div>

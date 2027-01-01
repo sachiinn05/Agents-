@@ -4,7 +4,8 @@ const callSchema = new mongoose.Schema({
   agent: { type: mongoose.Schema.Types.ObjectId, ref: 'Agent', required: true, index: true },
   owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   interactionId: { type: String, required: true, unique: true },
-  caller: String,
+  direction: { type: String, enum: ['inbound', 'outbound'], default: 'inbound' },
+  caller: String, // the customer's number, in both directions
   called: String,
   duration: { type: Number, default: 0 },
   startedAt: Date,

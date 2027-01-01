@@ -8,6 +8,7 @@ const leadSchema = new mongoose.Schema({
   call: { type: mongoose.Schema.Types.ObjectId, ref: 'Call' }, // latest call from this lead
   name: { type: String, default: '', trim: true },
   phone: { type: String, default: '', trim: true },
+  doNotCall: { type: Boolean, default: false }, // asked not to be called; outbound calls are refused
   email: { type: String, default: '', trim: true, lowercase: true },
   reason: { type: String, default: '' }, // why they called (latest call)
   notes: { type: String, default: '' },

@@ -25,7 +25,7 @@ export default function CallTable({ calls, showBusiness = true }) {
           <tbody>
             {calls.map((c) => (
               <tr key={c.id} className="click" onClick={() => setOpen(c.id)}>
-                <td><div className="person"><Avatar name={c.lead?.name} /><div><button className="rowlink" onClick={(e) => { e.stopPropagation(); setOpen(c.id); }}>{c.lead?.name || c.caller || 'Unknown caller'}</button>{c.lead?.name && <small>{c.caller}</small>}</div></div></td>
+                <td><div className="person"><Avatar name={c.lead?.name} /><div><button className="rowlink" onClick={(e) => { e.stopPropagation(); setOpen(c.id); }}>{c.lead?.name || c.caller || 'Unknown caller'}</button>{c.lead?.name && <small>{c.caller}</small>}{c.direction === 'outbound' && <small>We called them</small>}</div></div></td>
                 <td className="reason">{c.reason || c.summary || '-'}</td>
                 {showBusiness && <td>{c.orgName || '-'}</td>}
                 <td className="nowrap">{when(c.startedAt)}</td>

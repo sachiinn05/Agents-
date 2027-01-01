@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from './api.js';
 import Blank from './Blank.jsx';
 import Chevron from './Chevron.jsx';
+import { FollowUpButton, FollowUpResult } from './FollowUp.jsx';
 import { usePoll } from './usePoll.js';
 import { todayIso, isoDay, dayLabel, time12, bookingState, BOOKING_LABEL } from './lib.js';
 
@@ -17,7 +18,7 @@ function monthDays(month) {
 }
 const shift = (month, by) => { const [y, m] = month.split('-').map(Number); return isoDay(new Date(Date.UTC(y, m - 1 + by, 1))).slice(0, 7); };
 
-export default function Meetings({ offsetMin, onLead }) {
+export default function Meetings({ followUp, offsetMin, onLead }) {
   const today = todayIso(offsetMin);
   const [list, setList] = useState(null);
   const [view, setView] = useState('calendar');
@@ -27,7 +28,8 @@ export default function Meetings({ offsetMin, onLead }) {
   const [busy, setBusy] = useState('');
 
   async function load() { try { setList(await api('/meetings')); setError(''); } catch (e) { setError(e.message); } }
-  usePoll(load, 30000);
+  const calling = Boolean(list?.some((m) => m.followUp?.status === 'calling'));
+  usePoll(load, calling ? 8000 : 30000, [calling]); // look more often while a follow-up call is running
   async function act(m, what) {
     if (what === 'cancel' && !confirm(`Cancel the meeting with ${m.name || m.phone || m.email}? They will be notified.`)) return;
     setBusy(m.id); setError('');
@@ -45,6 +47,7 @@ export default function Meetings({ offsetMin, onLead }) {
 
   const buttons = (m) => bookingState(m) === 'booked' && (
     <span className="rowbtns">
+      <FollowUpButton m={m} followUp={followUp} onDone={load} onError={setError} />
       <button className="btn quiet sm" disabled={busy === m.id} onClick={() => act(m, 'resend')}>Resend invite</button>
       <button className="btn quiet sm" disabled={busy === m.id} onClick={() => act(m, 'cancel')}>Cancel</button>
     </span>
@@ -58,7 +61,7 @@ export default function Meetings({ offsetMin, onLead }) {
   return (
     <>
       <div className="head">
-        <div><h1>Bookings</h1><p className="sub">{count(today)} today, {upcoming.length} upcoming. Booked by your assistant during calls.</p></div>
+        <div><h1>Bookings</h1><p className="sub">{count(today)} today, {upcoming.length} upcoming</p></div>
         <div className="seg" role="group" aria-label="View">
           {[['calendar', 'Calendar'], ['list', 'List']].map(([k, label]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}
         </div>
@@ -104,6 +107,7 @@ export default function Meetings({ offsetMin, onLead }) {
                   <small>{[m.phone, m.email].filter(Boolean).join(', ')}</small>
                   {m.location && <small>{m.location}</small>}
                   {invites(m)}
+                  <FollowUpResult m={m} />
                   {buttons(m)}
                 </li>
               ))}</ol>
@@ -125,7 +129,7 @@ export default function Meetings({ offsetMin, onLead }) {
                   <td className="nowrap">{dayLabel(m.localDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}<small>{time12(m.localTime)}, {m.durationMin} min</small></td>
                   <td className="reason">{m.purpose || '-'}</td>
                   <td>{m.notifications.length ? invites(m) : '-'}</td>
-                  <td>{chip(m)}</td>
+                  <td>{chip(m)}<FollowUpResult m={m} /></td>
                   <td>{buttons(m)}</td>
                 </tr>
               ))}

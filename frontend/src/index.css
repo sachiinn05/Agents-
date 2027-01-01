@@ -97,7 +97,7 @@ small { color: var(--muted); font-size: 14px; }
 
 .field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; min-width: 0; }
 .lbl { font-weight: 600; }
-input[type=text], input[type=email], input[type=password], input[type=time], input:not([type]), textarea {
+input[type=text], input[type=email], input[type=password], input[type=time], input[type=date], input:not([type]), textarea {
   width: 100%; background: var(--paper); border: 1px solid var(--line2); border-radius: 8px; padding: 12px 12px;
 }
 textarea { resize: vertical; line-height: 1.5; }
@@ -161,6 +161,8 @@ input[type=search] { background: var(--paper); border: 1px solid var(--line2); b
 .sheet label, .lead-form label { display: block; font-weight: 600; font-size: 15px; }
 .sheet form label, form.sheet label { margin-bottom: -8px; }
 .sheet input, .sheet textarea, .lead-form input, .lead-form textarea, .lead-form select { display: block; width: 100%; margin-top: 4px; font-weight: 400; padding: 8px 12px; }
+.sheet label.check { display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
+.sheet .check input { width: 20px; margin-top: 0; padding: 0; }
 .lines { display: flex; flex-direction: column; gap: 8px; }
 .player { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .player audio { flex: 1; min-width: 240px; height: 44px; }
@@ -177,6 +179,12 @@ input[type=search] { background: var(--paper); border: 1px solid var(--line2); b
 .s-qualified { --c: #22694a; --b: #d8f2e4; }
 .b-cancelled { --c: #96261f; --b: #fae6e3; }
 
+/* follow-up calls */
+.follow { margin-top: 8px; } .follow small { display: block; margin-top: 4px; }
+.btn.with-icon { display: inline-flex; align-items: center; gap: 8px; }
+.lead-form .tick { display: flex; align-items: center; gap: 12px; font-weight: 400; cursor: pointer; }
+.lead-form .tick input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--brand); }
+
 /* tables */
 .table-wrap { position: relative; overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
 .grid { width: 100%; border-collapse: collapse; font-size: 15px; }
@@ -186,8 +194,8 @@ input[type=search] { background: var(--paper); border: 1px solid var(--line2); b
 .grid tbody tr.click { cursor: pointer; }
 .grid tbody tr.click:hover { background: #fbfaf6; }
 .grid small { display: block; }
-.grid .rowbtns { flex-wrap: nowrap; }
-.grid .reason { min-width: 180px; max-width: 340px; }
+.grid .rowbtns { flex-wrap: nowrap; gap: 4px; }
+.grid .reason { min-width: 152px; max-width: 340px; }
 
 /* toolbar and segmented control */
 .toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }

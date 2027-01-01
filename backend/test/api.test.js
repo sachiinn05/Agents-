@@ -65,6 +65,8 @@ test('lookup: token required, fallback when nobody is live, serves the live agen
   const j = await (await lookup({ interaction_id: 'i-live' })).json();
   assert.equal(j.greeting, 'Hi City School');
   assert.match(j.instructions, /Timings: 8-2/);
+  const day = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); // India time
+  assert.ok(j.instructions.startsWith('Today is ') && j.instructions.includes(`(${day})`), j.instructions);
 
   const live = await (await call('/api/live', { token: t })).json();
   assert.equal(live.number, '+918044620704');
@@ -208,7 +210,9 @@ test('phase 2: uploaded recording is stored, played back, replaced and removed',
   assert.equal(Buffer.from(await r.arrayBuffer()).toString(), 'RIFFuploaded');
   assert.equal((await call(`/api/calls/${id}/audio`, { token: t2 })).status, 404);
   assert.equal((await put(t1, 'audio/mpeg', Buffer.from('ID3second'))).status, 200); // replaces the first file
-  assert.equal(await mongoose.connection.db.collection('recordings.files').countDocuments({ filename: id }), 1); // replaced, not duplicated
+  const stored = () => mongoose.connection.db.collection('recordings.files').countDocuments({ filename: id });
+  for (let i = 0; i < 40 && await stored() !== 1; i++) await new Promise((r) => setTimeout(r, 50)); // the old file is deleted after the reply
+  assert.equal(await stored(), 1); // replaced, not duplicated
   assert.equal((await call(`/api/calls/${id}/recording-file`, { method: 'DELETE', token: t1 })).status, 200);
   assert.equal((await (await call(`/api/calls/${id}`, { token: t1 })).json()).hasRecording, false);
 });
