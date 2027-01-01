@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { api } from './api.js';
 import { usePoll } from './usePoll.js';
-import Recording from './Recording.jsx';
+import { STATUSES, cap, when, dayLabel, time12 } from './lib.js';
 
-const STATUSES = ['new', 'contacted', 'qualified', 'closed'];
-const when = (s) => (s ? new Date(s).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-');
-const mins = (s) => (s ? `${Math.floor(s / 60)}m ${s % 60}s` : '');
 const EMPTY = { name: '', phone: '', email: '', reason: '', notes: '' };
+const why = (l) => l.interest || l.reason || l.lastCall?.reason || '';
+const booking = (m) => `${dayLabel(m.localDate, { day: 'numeric', month: 'short' })}, ${time12(m.localTime)}`;
 
-export default function Leads() {
+export default function Leads({ onLead }) {
   const [data, setData] = useState(null);
+  const [view, setView] = useState('table');
   const [filter, setFilter] = useState('all');
+  const [q, setQ] = useState('');
   const [form, setForm] = useState(null); // null = closed
-  const [open, setOpen] = useState(null); // { lead, call, calls }
+  const [drag, setDrag] = useState(null); // { id, over }
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -26,119 +27,104 @@ export default function Leads() {
     try { await fn(); await load(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   const add = (e) => { e.preventDefault(); run(async () => { await api('/leads', { method: 'POST', body: form }); setForm(null); }); };
-  const setStatus = (l, status) => run(() => api(`/leads/${l.id}`, { method: 'PUT', body: { status } }));
-  const remove = (l) => { if (confirm(`Delete lead ${l.name || l.phone || l.email}?`)) run(async () => { await api(`/leads/${l.id}`, { method: 'DELETE' }); setOpen(null); }); };
-  const confirmMsg = (l) => run(async () => { const u = await api(`/leads/${l.id}/confirm`, { method: 'POST' }); setOpen((o) => o && { ...o, lead: u }); });
-  async function show(l) {
-    let call = null;
-    try { call = await api(`/leads/${l.id}/call`); } catch (e) { setError(e.message); }
-    let calls = [];
-    try { calls = await api(`/leads/${l.id}/calls`); } catch { /* history is optional */ }
-    setOpen({ lead: l, call, calls });
+  const setStatus = (id, status) => run(() => api(`/leads/${id}`, { method: 'PUT', body: { status } }));
+  function drop(status) {
+    const l = data.leads.find((x) => x.id === drag?.id);
+    setDrag(null);
+    if (!l || l.status === status) return;
+    setData({ ...data, leads: data.leads.map((x) => (x === l ? { ...x, status } : x)) }); // move at once, then save
+    setStatus(l.id, status);
   }
 
-  if (!data) return error ? <p className="err" role="alert">{error}</p> : null;
-  const { stats, leads } = data;
-  const shown = filter === 'all' ? leads : leads.filter((l) => l.status === filter);
-  const tiles = [['Total leads', stats.total], ['New today', stats.today], ['New', stats.new], ['Contacted', stats.contacted], ['Qualified', stats.qualified], ['Closed', stats.closed]];
+  if (!data) return error ? <p className="err" role="alert">{error}</p> : <p className="sub">Loading...</p>;
+  const find = q.trim().toLowerCase();
+  const found = data.leads.filter((l) => !find || [l.name, l.phone, l.email, why(l)].some((v) => v?.toLowerCase().includes(find)));
+  const shown = filter === 'all' ? found : found.filter((l) => l.status === filter);
+  const n = (s) => (s === 'all' ? found.length : found.filter((l) => l.status === s).length);
+
+  const picker = (l) => (
+    <select className={`pick s-${l.status}`} value={l.status} disabled={busy} onClick={(e) => e.stopPropagation()} onChange={(e) => setStatus(l.id, e.target.value)} aria-label={`Status of ${l.name || l.phone || l.email}`}>
+      {STATUSES.map((s) => <option key={s} value={s}>{cap(s)}</option>)}
+    </select>
+  );
 
   return (
     <>
-      <div className="head-row">
-        <div><h1>Leads</h1><p className="sub">People who called, plus any you add by hand. Callers are added automatically.</p></div>
+      <div className="head">
+        <div><h1>Leads</h1><p className="sub">Everyone who calls is added here automatically.</p></div>
         <button className="btn" onClick={() => setForm(EMPTY)}>Add lead</button>
       </div>
-      {error && <p className="err" role="alert">{error}</p>}
+      {error && !form && <p className="err" role="alert">{error}</p>}
 
-      <div className="tiles">
-        {tiles.map(([k, v]) => <div className="tile" key={k}><b>{v}</b><small>{k}</small></div>)}
+      <div className="toolbar">
+        <div className="seg" role="group" aria-label="View">
+          {[['table', 'Table'], ['pipeline', 'Pipeline']].map(([k, label]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}
+        </div>
+        {view === 'table' && (
+          <div className="seg" role="group" aria-label="Status">
+            {['all', ...STATUSES].map((s) => <button key={s} aria-pressed={filter === s} onClick={() => setFilter(s)}>{cap(s)} <span>{n(s)}</span></button>)}
+          </div>
+        )}
+        <input className="search" type="search" placeholder="Search leads" aria-label="Search leads" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
-      <div className="tabs">
-        {['all', ...STATUSES].map((s) => <button key={s} className={filter === s ? 'active' : ''} onClick={() => setFilter(s)}>{s[0].toUpperCase() + s.slice(1)}</button>)}
-      </div>
-
-      {shown.length === 0 ? (
-        <div className="blank"><h2>No leads here</h2><p>{filter === 'all' ? 'Leads appear when someone calls your number, or add one with the button above.' : 'No leads with this status.'}</p></div>
+      {view === 'table' && (shown.length === 0 ? (
+        <div className="blank"><h2>No leads here</h2><p>{data.leads.length === 0 ? 'Leads appear when someone calls your number, or add one with the button above.' : 'No lead matches this search or status.'}</p></div>
       ) : (
         <div className="table-wrap">
-          <table className="leads-table">
-            <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Why they called</th><th>When</th><th>Status</th></tr></thead>
+          <table className="grid">
+            <thead><tr><th>Lead</th><th>Why they called</th><th>Next booking</th><th>Calls</th><th>Last contact</th><th>Status</th></tr></thead>
             <tbody>
               {shown.map((l) => (
-                <tr key={l.id} className="click" onClick={() => show(l)}>
-                  <td><b>{l.name || 'Unknown'}</b>{l.source === 'call' ? '' : <small> (added by hand)</small>}{l.interested && <small> · interested</small>}</td>
-                  <td>{l.phone || '-'}</td>
-                  <td>{l.email || '-'}</td>
-                  <td className="reason">{l.interest || l.reason || l.lastCall?.reason || '-'}{l.callCount > 1 && <small> · {l.callCount} calls</small>}</td>
-                  <td>{when(l.lastCallAt || l.createdAt)}</td>
-                  <td>
-                    <select value={l.status} disabled={busy} onClick={(e) => e.stopPropagation()} onChange={(e) => setStatus(l, e.target.value)} aria-label="Status">
-                      {STATUSES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
-                    </select>
-                  </td>
+                <tr key={l.id} className="click" onClick={() => onLead(l.id)}>
+                  <td><button className="rowlink" onClick={(e) => { e.stopPropagation(); onLead(l.id); }}>{l.name || l.phone || l.email}</button><small>{[l.name && l.phone, (l.name || l.phone) && l.email].filter(Boolean).join(', ')}</small></td>
+                  <td className="reason">{why(l) || '-'}</td>
+                  <td className="nowrap">{l.nextMeeting ? <b>{booking(l.nextMeeting)}</b> : '-'}</td>
+                  <td>{l.callCount}</td>
+                  <td className="nowrap">{when(l.lastCallAt || l.createdAt)}</td>
+                  <td>{picker(l)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      ))}
+
+      {view === 'pipeline' && (
+        <div className="board">
+          {STATUSES.map((s) => (
+            <section key={s} className={`col ${drag?.over === s ? 'over' : ''}`} aria-label={cap(s)}
+              onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== s) setDrag({ ...drag, over: s }); } }} onDrop={(e) => { e.preventDefault(); drop(s); }}>
+              <h2><span className={`chip s-${s}`}>{cap(s)}</span> <small>{n(s)}</small></h2>
+              {found.filter((l) => l.status === s).map((l) => (
+                <article key={l.id} className="lead-card" draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', l.id); e.dataTransfer.effectAllowed = 'move'; setDrag({ id: l.id }); }} onDragEnd={() => setDrag(null)}>
+                  <button className="rowlink" onClick={() => onLead(l.id)}>{l.name || l.phone || l.email}</button>
+                  {l.name && l.phone && <small>{l.phone}</small>}
+                  {why(l) && <p>{why(l)}</p>}
+                  {l.nextMeeting && <small className="booked">Booked {booking(l.nextMeeting)}</small>}
+                  {picker(l)}
+                </article>
+              ))}
+              {n(s) === 0 && <p className="sub">No leads</p>}
+            </section>
+          ))}
         </div>
       )}
 
       {form && (
         <div className="overlay" onClick={() => setForm(null)}>
           <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={add} aria-label="Add lead">
-            <div className="sheet-head"><b>Add lead</b><button type="button" className="btn quiet" onClick={() => setForm(null)}>Close</button></div>
+            <div className="sheet-head"><b>Add lead</b><button type="button" className="btn quiet sm" onClick={() => setForm(null)}>Close</button></div>
             <div className="chat">
-              <label>Name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+              {error && <p className="err" role="alert">{error}</p>}
+              <label>Name<input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
               <label>Phone (with country code)<input value={form.phone} placeholder="+919876543210" onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
               <label>Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
-              <label>Why they called<input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>
+              <label>What they need<input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>
               <label>Notes<textarea rows="3" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
               <button className="btn" disabled={busy}>Save lead</button>
             </div>
           </form>
-        </div>
-      )}
-
-      {open && (
-        <div className="overlay" onClick={() => setOpen(null)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Lead details">
-            <div className="sheet-head">
-              <div><b>{open.lead.name || open.lead.phone || open.lead.email}</b><small>{[open.lead.phone, open.lead.email].filter(Boolean).join(' · ')}</small></div>
-              <button className="btn quiet" onClick={() => setOpen(null)}>Close</button>
-            </div>
-            <div className="chat">
-              {open.lead.notes && <p><small>Notes</small>{open.lead.notes}</p>}
-              {open.calls?.length > 0 && (
-                <>
-                  <p><small>Call history</small></p>
-                  <ul>{open.calls.map((c) => (
-                    <li key={c.id}>
-                      <b>{when(c.startedAt)}</b>{c.duration ? ` · ${mins(c.duration)}` : ''}<br />
-                      <i>Why:</i> {c.reason || 'Not captured'}<br />
-                      <i>What happened:</i> {c.summary || 'No summary yet.'}
-                      {c.transcript.length > 0 && <details><summary>Transcript</summary>{c.transcript.map((t, i) => <div key={i}><b>{t.role === 'agent' ? 'Agent' : 'Caller'}:</b> {t.text}</div>)}</details>}
-                    </li>
-                  ))}</ul>
-                </>
-              )}
-              {open.call ? (
-                <>
-                  <p><small>Latest call summary</small>{open.call.summary || 'No summary yet.'}</p>
-                  <p><small>Recording</small></p>
-                  <Recording call={open.call} />
-                </>
-              ) : <p className="sub">No call is linked to this lead.</p>}
-              <p><small>Confirmations sent</small></p>
-              {open.lead.notifications.length === 0 ? <span className="sub">None yet.</span> : (
-                <ul>{open.lead.notifications.map((n, i) => <li key={i}>{n.channel === 'email' ? 'Email' : 'WhatsApp'} to {n.to}: {n.status}{n.provider === 'dummy' ? ' (test mode, nothing was really sent)' : ''} · {when(n.at)}</li>)}</ul>
-              )}
-              <div className="actions">
-                <button className="btn" disabled={busy} onClick={() => confirmMsg(open.lead)}>Send confirmation</button>
-                <button className="btn quiet" disabled={busy} onClick={() => remove(open.lead)}>Delete</button>
-              </div>
-            </div>
-          </div>
         </div>
       )}
     </>

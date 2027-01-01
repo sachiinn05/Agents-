@@ -22,6 +22,18 @@ services:
       # Must equal the secret "inbound_tool_token" in the voice console.
       - key: INBOUND_TOOL_TOKEN
         sync: false
+      # The phone number shown in the dashboard, e.g. +918044620704.
+      - key: STATIC_NUMBER
+        sync: false
+      # Needed to fetch call recordings (see "Recording" in SETUP.md).
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SARVAM_ORG_ID
+        sync: false
+      - key: SARVAM_WORKSPACE_ID
+        sync: false
+      - key: SARVAM_APP_ID
+        sync: false
       # Must equal the ?token= value in the deployment's webhook URL.
       - key: WEBHOOK_URL_TOKEN
         sync: false

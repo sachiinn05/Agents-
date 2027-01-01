@@ -1,11 +1,26 @@
 import { useState } from 'react';
 import { api } from './api.js';
 import { usePoll } from './usePoll.js';
+import { todayIso, isoDay, dayLabel, time12, bookingState, BOOKING_LABEL } from './lib.js';
 
 const CH = { email: 'Email', whatsapp: 'WhatsApp' };
+const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-export default function Meetings() {
+// Full weeks (Monday first) covering the month "YYYY-MM".
+function monthDays(month) {
+  const [y, m] = month.split('-').map(Number);
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+  const total = Math.ceil((lead + new Date(Date.UTC(y, m, 0)).getUTCDate()) / 7) * 7;
+  return Array.from({ length: total }, (_, i) => isoDay(new Date(Date.UTC(y, m - 1, 1 - lead + i))));
+}
+const shift = (month, by) => { const [y, m] = month.split('-').map(Number); return isoDay(new Date(Date.UTC(y, m - 1 + by, 1))).slice(0, 7); };
+
+export default function Meetings({ offsetMin, onLead }) {
+  const today = todayIso(offsetMin);
   const [list, setList] = useState(null);
+  const [view, setView] = useState('calendar');
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [day, setDay] = useState(today);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
 
@@ -16,40 +31,106 @@ export default function Meetings() {
     setBusy(m.id); setError('');
     try { await api(`/meetings/${m.id}/${what}`, { method: 'POST' }); await load(); } catch (e) { setError(e.message); } finally { setBusy(''); }
   }
+  function go(iso) { setDay(iso); setMonth(iso.slice(0, 7)); }
 
-  if (!list) return error ? <p className="err" role="alert">{error}</p> : null;
+  if (!list) return error ? <p className="err" role="alert">{error}</p> : <p className="sub">Loading...</p>;
+
+  const byDay = new Map();
+  for (const m of [...list].reverse()) byDay.set(m.localDate, [...(byDay.get(m.localDate) ?? []), m]); // reversed: earliest first
+  const count = (iso) => (byDay.get(iso) ?? []).filter((m) => m.status === 'booked').length;
+  const upcoming = list.filter((m) => bookingState(m) === 'booked');
+  const agenda = byDay.get(day) ?? [];
+
+  const buttons = (m) => bookingState(m) === 'booked' && (
+    <span className="rowbtns">
+      <button className="btn quiet sm" disabled={busy === m.id} onClick={() => act(m, 'resend')}>Resend invite</button>
+      <button className="btn quiet sm" disabled={busy === m.id} onClick={() => act(m, 'cancel')}>Cancel</button>
+    </span>
+  );
+  const who = (m) => (m.lead ? <button className="rowlink" onClick={() => onLead(m.lead)}>{m.name || m.phone || 'Unknown'}</button> : <b>{m.name || m.phone || 'Unknown'}</b>);
+  const chip = (m) => <span className={`chip b-${bookingState(m)}`}>{BOOKING_LABEL[bookingState(m)]}</span>;
+  const invites = (m) => m.notifications.map((n, i) => (
+    <small key={i}>{CH[n.channel]}: {n.status}{n.provider === 'dummy' ? ' (test mode)' : ''}{n.error ? `, ${n.error}` : ''}</small>
+  ));
+
   return (
     <>
-      <div className="head-row"><div><h1>Meetings</h1><p className="sub">Booked by the voice agent during calls. Invites go out by email and WhatsApp.</p></div></div>
+      <div className="head">
+        <div><h1>Bookings</h1><p className="sub">{count(today)} today, {upcoming.length} upcoming. Booked by your assistant during calls.</p></div>
+        <div className="seg" role="group" aria-label="View">
+          {[['calendar', 'Calendar'], ['list', 'List']].map(([k, label]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}
+        </div>
+      </div>
       {error && <p className="err" role="alert">{error}</p>}
-      {list.length === 0 ? (
-        <div className="blank"><h2>No meetings yet</h2><p>When a caller agrees to a time, the agent books it and it shows up here.</p></div>
+
+      {view === 'calendar' && (
+        <div className="cal-wrap">
+          <div className="panel cal">
+            <div className="cal-head">
+              <h2>{dayLabel(`${month}-01`, { month: 'long', year: 'numeric' })}</h2>
+              <span className="rowbtns">
+                <button className="btn quiet sm" onClick={() => go(today)}>Today</button>
+                <button className="btn quiet sm" aria-label="Previous month" onClick={() => setMonth(shift(month, -1))}>&larr;</button>
+                <button className="btn quiet sm" aria-label="Next month" onClick={() => setMonth(shift(month, 1))}>&rarr;</button>
+              </span>
+            </div>
+            <div className="cal-grid cal-week" aria-hidden="true">{WEEK.map((w) => <span key={w}>{w}</span>)}</div>
+            <div className="cal-grid">
+              {monthDays(month).map((iso) => {
+                const items = byDay.get(iso) ?? [];
+                return (
+                  <button key={iso} className={`cell ${iso.slice(0, 7) !== month ? 'out' : ''} ${iso === today ? 'today' : ''}`} aria-pressed={iso === day}
+                    aria-label={`${dayLabel(iso)}, ${count(iso)} booked`} onClick={() => setDay(iso)}>
+                    <span className="num">{Number(iso.slice(8))}</span>
+                    {items.slice(0, items.length > 3 ? 2 : 3).map((m) => <span key={m.id} className={`ev b-${bookingState(m)}`}><b>{time12(m.localTime)}</b> {m.name || m.phone}</span>)}
+                    {items.length > 3 && <span className="more">{items.length - 2} more</span>}
+                    {items.length > 0 && <span className="dot">{items.length}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <section className="panel agenda" aria-live="polite">
+            <h2>{day === today ? 'Today' : dayLabel(day)}</h2>
+            {day === today && <p className="sub">{dayLabel(day)}</p>}
+            {agenda.length === 0 ? <p className="sub agenda-empty">Nothing booked on this day.</p> : (
+              <ol>{agenda.map((m) => (
+                <li key={m.id}>
+                  <div className="sec-head"><b>{time12(m.localTime)}</b>{chip(m)}</div>
+                  <div>{who(m)} <small>{m.durationMin} min</small></div>
+                  {m.purpose && <p>{m.purpose}</p>}
+                  <small>{[m.phone, m.email].filter(Boolean).join(', ')}</small>
+                  {m.location && <small>{m.location}</small>}
+                  {invites(m)}
+                  {buttons(m)}
+                </li>
+              ))}</ol>
+            )}
+          </section>
+        </div>
+      )}
+
+      {view === 'list' && (list.length === 0 ? (
+        <div className="blank"><h2>No bookings yet</h2><p>When a caller agrees to a time, the assistant books it and it shows up here.</p></div>
       ) : (
         <div className="table-wrap">
-          <table className="leads-table">
-            <thead><tr><th>When</th><th>Who</th><th>About</th><th>Invites</th><th>Status</th><th /></tr></thead>
+          <table className="grid">
+            <thead><tr><th>Client</th><th>Date and time</th><th>About</th><th>Invites</th><th>Status</th><th><span className="vh">Actions</span></th></tr></thead>
             <tbody>
               {list.map((m) => (
                 <tr key={m.id}>
-                  <td><b>{m.whenText}</b><br /><small>{m.durationMin} min</small></td>
-                  <td><b>{m.name || 'Unknown'}</b><br /><small>{[m.phone, m.email].filter(Boolean).join(' · ')}</small></td>
+                  <td>{who(m)}<small>{[m.phone, m.email].filter(Boolean).join(', ')}</small></td>
+                  <td className="nowrap">{dayLabel(m.localDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}<small>{time12(m.localTime)}, {m.durationMin} min</small></td>
                   <td className="reason">{m.purpose || '-'}</td>
-                  <td>{m.notifications.length === 0 ? '-' : m.notifications.map((n, i) => (
-                    <div key={i}><small>{CH[n.channel]}: {n.status}{n.provider === 'dummy' ? ' (test mode)' : ''}{n.error ? ` - ${n.error}` : ''}</small></div>
-                  ))}</td>
-                  <td>{m.status === 'booked' ? 'Booked' : 'Cancelled'}</td>
-                  <td>{m.status === 'booked' && (
-                    <span className="actions">
-                      <button className="btn quiet" disabled={busy === m.id} onClick={() => act(m, 'resend')}>Resend</button>
-                      <button className="btn quiet" disabled={busy === m.id} onClick={() => act(m, 'cancel')}>Cancel</button>
-                    </span>
-                  )}</td>
+                  <td>{m.notifications.length ? invites(m) : '-'}</td>
+                  <td>{chip(m)}</td>
+                  <td>{buttons(m)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      )}
+      ))}
     </>
   );
 }

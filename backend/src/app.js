@@ -272,9 +272,12 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
 
   // ---- Meetings: booked by the voice agent mid-call, invites sent by email and WhatsApp -----------------
   const offsetMin = config.meetingOffsetMin ?? 330; // India time unless set
+  const localIso = (d) => new Date(d.getTime() + offsetMin * 60000).toISOString();
   const publicMeeting = (m) => ({
     id: String(m._id), name: m.name, phone: m.phone, email: m.email, purpose: m.purpose, startsAt: m.startsAt, durationMin: m.durationMin,
     location: m.location, status: m.status, lead: m.lead ? String(m.lead) : null, whenText: formatWhen(m.startsAt, offsetMin), notifications: m.notifications,
+    // Day and time in the business's timezone, so the calendar is right wherever it is opened.
+    localDate: localIso(m.startsAt).slice(0, 10), localTime: localIso(m.startsAt).slice(11, 16),
   });
 
   // Sends the invite (or the cancellation) on every channel we have an address for. Never throws; outcomes are stored on the meeting.
@@ -500,7 +503,7 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
     try {
       const live = await liveDoc();
       const a = live?.agent ? await Agent.findById(live.agent) : null;
-      res.json({ number: config.staticNumber || '', someoneLive: Boolean(a), mineId: a && String(a.owner) === req.userId ? String(a._id) : null });
+      res.json({ offsetMin, number: config.staticNumber || '', someoneLive: Boolean(a), mineId: a && String(a.owner) === req.userId ? String(a._id) : null });
     } catch (e) { next(e); }
   });
 
@@ -529,12 +532,35 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
     } catch (e) { next(e); }
   });
 
+  // Every call on every assistant of this user, newest first. Transcripts stay in the database; only their length is sent.
+  api.get('/calls', async (req, res, next) => {
+    try {
+      const calls = await Call.aggregate([
+        { $match: { owner: new mongoose.Types.ObjectId(req.userId) } },
+        { $addFields: { at: { $ifNull: ['$startedAt', '$createdAt'] } } },
+        { $project: { at: 1, agent: 1, caller: 1, duration: 1, outcome: 1, reason: 1, summary: 1, appId: 1, recordingFileId: 1, recordingUrl: 1, lines: { $size: { $ifNull: ['$transcript', []] } } } },
+        { $sort: { at: -1 } }, { $limit: 200 },
+      ]);
+      const [agents, leads] = await Promise.all([
+        Agent.find({ owner: req.userId }).select('orgName').lean(),
+        Lead.find({ owner: req.userId, $or: [{ phone: { $in: calls.map((c) => c.caller).filter(Boolean) } }, { call: { $in: calls.map((c) => c._id) } }] }).select('name phone call').lean(),
+      ]);
+      const orgs = new Map(agents.map((a) => [String(a._id), a.orgName]));
+      const byPhone = new Map(leads.filter((l) => l.phone).map((l) => [l.phone, l])), byCall = new Map(leads.filter((l) => l.call).map((l) => [String(l.call), l]));
+      res.json(calls.map((c) => {
+        const lead = byPhone.get(c.caller) ?? byCall.get(String(c._id));
+        return { id: String(c._id), caller: c.caller ?? '', startedAt: c.at, duration: c.duration, outcome: c.outcome, reason: c.reason ?? '', summary: c.summary ?? '', orgName: orgs.get(String(c.agent)) ?? '', lead: lead ? { id: String(lead._id), name: lead.name } : null, lines: c.lines, hasRecording: hasRecording(c) };
+      }));
+    } catch (e) { next(e); }
+  });
+
   api.get('/calls/:id', async (req, res, next) => {
     try {
       if (!isId(req.params.id)) return res.status(404).json({ error: 'not found' });
       const c = await Call.findOne({ _id: req.params.id, owner: req.userId });
       if (!c) return res.status(404).json({ error: 'not found' });
-      res.json({ id: c.id, caller: c.caller, startedAt: c.startedAt, duration: c.duration, outcome: c.outcome, transcript: c.transcript, variables: c.variables, summary: c.summary, recordingUrl: c.recordingUrl, hasRecording: hasRecording(c) });
+      const agent = await Agent.findById(c.agent).select('agentName orgName').lean();
+      res.json({ id: c.id, agentName: agent?.agentName ?? '', orgName: agent?.orgName ?? '', caller: c.caller, startedAt: c.startedAt ?? c.createdAt, duration: c.duration, outcome: c.outcome, reason: callReason(c), transcript: c.transcript, variables: c.variables, summary: c.summary, recordingUrl: c.recordingUrl, hasRecording: hasRecording(c) });
     } catch (e) { next(e); }
   });
 
@@ -571,8 +597,8 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
     return caching.get(c.id);
   }
 
-  async function storeRecording(c, buffer, contentType) {
-    await writeCache(c.id, buffer);
+  async function storeRecording(c, buffer, contentType, { cached = false } = {}) {
+    if (!cached) await writeCache(c.id, buffer); // rewriting a file that is being played fails on Windows
     const old = c.recordingFileId;
     const id = await new Promise((resolve, reject) => {
       const up = bucket().openUploadStream(c.id, { contentType });
@@ -598,7 +624,7 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
         const type = up.headers.get('content-type') || 'audio/wav';
         await writeCache(c.id, buffer); // playable right away
         c.recordingType = type; c.recordingSize = buffer.length;
-        storeRecording(c, buffer, type).catch((e) => console.error('saving recording to the database failed:', e.message)); // slow, in the background
+        storeRecording(c, buffer, type, { cached: true }).catch((e) => console.error('saving recording to the database failed:', e.message)); // slow, in the background
         return true;
       })().finally(() => pulling.delete(c.id)));
     }
@@ -675,7 +701,7 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
 
   // ---- Meetings (dashboard) ----
   api.get('/meetings', async (req, res, next) => {
-    try { res.json((await Meeting.find({ owner: req.userId }).sort({ startsAt: -1 }).limit(200).lean()).map(publicMeeting)); } catch (e) { next(e); }
+    try { res.json((await Meeting.find({ owner: req.userId }).sort({ startsAt: -1 }).limit(500).lean()).map(publicMeeting)); } catch (e) { next(e); }
   });
   const myMeeting = async (req, res) => {
     const m = isId(req.params.id) ? await Meeting.findOne({ _id: req.params.id, owner: req.userId }) : null;
@@ -705,12 +731,16 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
     return l;
   };
 
+  // A booking belongs to a lead by its link, or by phone number when it has none.
+  const belongsTo = (m, l) => (m.lead ? String(m.lead) === String(l._id) : Boolean(l.phone) && m.phone === l.phone);
+
   api.get('/leads', async (req, res, next) => {
     try {
       // Two queries run at the same time (the database is remote, so each round trip is slow). No transcripts are loaded.
-      const [all, calls] = await Promise.all([
+      const [all, calls, upcoming] = await Promise.all([
         Lead.find({ owner: req.userId }).sort({ createdAt: -1 }).limit(500).lean({ virtuals: true }),
         Call.find({ owner: req.userId }).select('caller reason summary duration startedAt createdAt variables').lean(),
+        Meeting.find({ owner: req.userId, status: 'booked', startsAt: { $gte: new Date() } }).sort({ startsAt: 1 }).limit(500).lean(),
       ]);
       const day = Date.now() - 864e5;
       const stats = { total: all.length, today: all.filter((l) => l.createdAt.getTime() > day).length, fromCalls: all.filter((l) => l.source === 'call').length };
@@ -719,7 +749,8 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
       for (const c of calls) { byId.set(String(c._id), c); if (c.caller) counts.set(c.caller, (counts.get(c.caller) ?? 0) + 1); }
       res.json({ stats, leads: all.map((l) => {
         const c = l.call ? byId.get(String(l.call)) : null;
-        return { ...publicLead({ ...l, id: String(l._id) }), callCount: counts.get(l.phone) ?? 0, lastCall: c ? { startedAt: c.startedAt ?? c.createdAt, duration: c.duration, reason: callReason(c), summary: c.summary } : null };
+        const next = upcoming.find((m) => belongsTo(m, l));
+        return { ...publicLead({ ...l, id: String(l._id) }), callCount: counts.get(l.phone) ?? 0, nextMeeting: next ? publicMeeting(next) : null, lastCall: c ? { startedAt: c.startedAt ?? c.createdAt, duration: c.duration, reason: callReason(c), summary: c.summary } : null };
       }) });
     } catch (e) { next(e); }
   });
@@ -746,6 +777,20 @@ export function createApp({ config, grok, notifier = createDummyNotifier(), sarv
     try {
       const l = await myLead(req, res); if (!l) return;
       await l.deleteOne(); res.json({ ok: true });
+    } catch (e) { next(e); }
+  });
+
+  // Everything about one lead for its page: profile, calls and bookings.
+  api.get('/leads/:id', async (req, res, next) => {
+    try {
+      const l = await myLead(req, res); if (!l) return;
+      const mineCalls = [...(l.phone ? [{ caller: l.phone }] : []), ...(l.call ? [{ _id: l.call }] : [])];
+      const mineMeetings = [{ lead: l._id }, ...(l.phone ? [{ lead: null, phone: l.phone }] : [])];
+      const [calls, meetings] = await Promise.all([
+        mineCalls.length ? Call.find({ owner: req.userId, $or: mineCalls }).sort({ startedAt: -1, createdAt: -1 }).limit(50) : [],
+        Meeting.find({ owner: req.userId, $or: mineMeetings }).sort({ startsAt: -1 }).limit(50).lean(),
+      ]);
+      res.json({ lead: publicLead(l), calls: calls.map((c) => ({ ...publicCall(c), transcript: undefined, lines: c.transcript.length, hasRecording: hasRecording(c) })), meetings: meetings.map(publicMeeting) });
     } catch (e) { next(e); }
   });
 
