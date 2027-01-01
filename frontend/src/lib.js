@@ -2,8 +2,8 @@ export const KIND_LABEL = { school: 'School', hospital: 'Hospital', custom: 'Cus
 export const STATUSES = ['new', 'contacted', 'qualified', 'closed'];
 export const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 
-export const when = (s) => (s ? new Date(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '-');
-export const dur = (sec) => { const s = Math.round(sec || 0); return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} sec` : `${s} sec`; };
+export const when = (s) => (s ? new Date(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\b[ap]m\b/, (x) => x.toUpperCase()) : '-');
+export const dur = (sec) => { const s = Math.round(sec || 0); return s < 60 ? `${s} sec` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} sec` : ''}`; };
 
 // Calendar days are plain "YYYY-MM-DD" strings in the business's timezone (sent by the backend), never the browser's.
 export const isoDay = (d) => d.toISOString().slice(0, 10);

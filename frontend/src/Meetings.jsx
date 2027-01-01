@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { api } from './api.js';
+import Blank from './Blank.jsx';
+import Chevron from './Chevron.jsx';
 import { usePoll } from './usePoll.js';
 import { todayIso, isoDay, dayLabel, time12, bookingState, BOOKING_LABEL } from './lib.js';
 
@@ -70,8 +72,8 @@ export default function Meetings({ offsetMin, onLead }) {
               <h2>{dayLabel(`${month}-01`, { month: 'long', year: 'numeric' })}</h2>
               <span className="rowbtns">
                 <button className="btn quiet sm" onClick={() => go(today)}>Today</button>
-                <button className="btn quiet sm" aria-label="Previous month" onClick={() => setMonth(shift(month, -1))}>&larr;</button>
-                <button className="btn quiet sm" aria-label="Next month" onClick={() => setMonth(shift(month, 1))}>&rarr;</button>
+                <button className="btn quiet sm icon" aria-label="Previous month" onClick={() => setMonth(shift(month, -1))}><Chevron /></button>
+                <button className="btn quiet sm icon" aria-label="Next month" onClick={() => setMonth(shift(month, 1))}><Chevron right /></button>
               </span>
             </div>
             <div className="cal-grid cal-week" aria-hidden="true">{WEEK.map((w) => <span key={w}>{w}</span>)}</div>
@@ -82,8 +84,8 @@ export default function Meetings({ offsetMin, onLead }) {
                   <button key={iso} className={`cell ${iso.slice(0, 7) !== month ? 'out' : ''} ${iso === today ? 'today' : ''}`} aria-pressed={iso === day}
                     aria-label={`${dayLabel(iso)}, ${count(iso)} booked`} onClick={() => setDay(iso)}>
                     <span className="num">{Number(iso.slice(8))}</span>
-                    {items.slice(0, items.length > 3 ? 2 : 3).map((m) => <span key={m.id} className={`ev b-${bookingState(m)}`}><b>{time12(m.localTime)}</b> {m.name || m.phone}</span>)}
-                    {items.length > 3 && <span className="more">{items.length - 2} more</span>}
+                    {items.slice(0, 2).map((m) => <span key={m.id} className={`ev b-${bookingState(m)}`}><span>{time12(m.localTime)}</span><b>{m.name || m.phone}</b></span>)}
+                    {items.length > 2 && <span className="more">{items.length - 2} more</span>}
                     {items.length > 0 && <span className="dot">{items.length}</span>}
                   </button>
                 );
@@ -93,7 +95,7 @@ export default function Meetings({ offsetMin, onLead }) {
           <section className="panel agenda" aria-live="polite">
             <h2>{day === today ? 'Today' : dayLabel(day)}</h2>
             {day === today && <p className="sub">{dayLabel(day)}</p>}
-            {agenda.length === 0 ? <p className="sub agenda-empty">Nothing booked on this day.</p> : (
+            {agenda.length === 0 ? <p className="sub agenda-empty">Nothing booked on this day</p> : (
               <ol>{agenda.map((m) => (
                 <li key={m.id}>
                   <div className="sec-head"><b>{time12(m.localTime)}</b>{chip(m)}</div>
@@ -111,7 +113,7 @@ export default function Meetings({ offsetMin, onLead }) {
       )}
 
       {view === 'list' && (list.length === 0 ? (
-        <div className="blank"><h2>No bookings yet</h2><p>When a caller agrees to a time, the assistant books it and it shows up here.</p></div>
+        <Blank figure="bookings" title="No bookings yet"><p>When a caller agrees to a time, the assistant books it and it shows up here.</p></Blank>
       ) : (
         <div className="table-wrap">
           <table className="grid">

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { CalendarDays, FileText, Headset, LayoutDashboard, LogOut, Phone, Users } from 'lucide-react';
+import Brand from './Brand.jsx';
 import { api, hasToken, setToken } from './api.js';
 import AuthForm from './AuthForm.jsx';
 import Home from './Home.jsx';
@@ -8,8 +10,10 @@ import Calls from './Calls.jsx';
 import Leads from './Leads.jsx';
 import LeadPage from './LeadPage.jsx';
 import Meetings from './Meetings.jsx';
+import Blank from './Blank.jsx';
 
-const NAV = [['overview', 'Overview'], ['leads', 'Leads'], ['calls', 'Calls'], ['bookings', 'Bookings'], ['assistants', 'Assistants']];
+const NAV = [['overview', 'Overview', LayoutDashboard], ['leads', 'Leads', Users], ['calls', 'Calls', Phone], ['bookings', 'Bookings', CalendarDays], ['assistants', 'Assistants', Headset]];
+const ICON = { size: 18, strokeWidth: 1.75, 'aria-hidden': true };
 
 // The address bar holds the page (#/leads/<id>), so refresh and the browser's back button work.
 function readHash() {
@@ -52,13 +56,13 @@ export default function App() {
   return (
     <div className="shell">
       <header className="side">
-        <button className="logo" onClick={() => go('overview')}>Voice Assistants</button>
+        <button className="logo" onClick={() => go('overview')} aria-label="Alpha Software Voice Assistants, go to overview"><Brand /></button>
         <nav aria-label="Main">
-          {NAV.map(([k, label]) => <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined}>{label}</a>)}
+          {NAV.map(([k, label, Icon]) => <a key={k} href={`#/${k}`} aria-current={page === k ? 'page' : undefined}><Icon {...ICON} />{label}</a>)}
         </nav>
         <div className="side-foot">
-          <a href="/dubai-migration-workflow.html" target="_blank" rel="noopener">Dubai migration</a>
-          <button onClick={logout}>Sign out</button>
+          <a href="/dubai-migration-workflow.html" target="_blank" rel="noopener"><FileText {...ICON} />Dubai migration</a>
+          <button onClick={logout}><LogOut {...ICON} />Sign out</button>
         </div>
       </header>
       <main className="page">
@@ -95,7 +99,7 @@ export default function App() {
             onDeleted={async () => { await load(); home(); }} />
         )}
         {ready && page === 'assistants' && id && id !== 'new' && !agent && (
-          <div className="blank"><h2>Assistant not found</h2><p>It may have been deleted.</p><button className="btn quiet" onClick={home}>All assistants</button></div>
+          <Blank figure="nomatch" title="Assistant not found"><p>It may have been deleted.</p><button className="btn quiet" onClick={home}>All assistants</button></Blank>
         )}
       </main>
     </div>

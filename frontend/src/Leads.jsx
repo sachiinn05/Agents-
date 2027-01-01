@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { api } from './api.js';
 import { usePoll } from './usePoll.js';
+import Avatar from './Avatar.jsx';
+import Blank from './Blank.jsx';
 import { STATUSES, cap, when, dayLabel, time12 } from './lib.js';
 
 const EMPTY = { name: '', phone: '', email: '', reason: '', notes: '' };
@@ -51,7 +53,7 @@ export default function Leads({ onLead }) {
   return (
     <>
       <div className="head">
-        <div><h1>Leads</h1><p className="sub">Everyone who calls is added here automatically.</p></div>
+        <div><h1>Leads</h1><p className="sub">Everyone who calls is added here automatically</p></div>
         <button className="btn" onClick={() => setForm(EMPTY)}>Add lead</button>
       </div>
       {error && !form && <p className="err" role="alert">{error}</p>}
@@ -69,7 +71,9 @@ export default function Leads({ onLead }) {
       </div>
 
       {view === 'table' && (shown.length === 0 ? (
-        <div className="blank"><h2>No leads here</h2><p>{data.leads.length === 0 ? 'Leads appear when someone calls your number, or add one with the button above.' : 'No lead matches this search or status.'}</p></div>
+        data.leads.length === 0
+          ? <Blank figure="leads" title="No leads yet"><p>Leads appear when someone calls your number, or add one with the button above.</p></Blank>
+          : <Blank figure="nomatch" title="No match"><p>No lead matches this search or status.</p></Blank>
       ) : (
         <div className="table-wrap">
           <table className="grid">
@@ -77,7 +81,7 @@ export default function Leads({ onLead }) {
             <tbody>
               {shown.map((l) => (
                 <tr key={l.id} className="click" onClick={() => onLead(l.id)}>
-                  <td><button className="rowlink" onClick={(e) => { e.stopPropagation(); onLead(l.id); }}>{l.name || l.phone || l.email}</button><small>{[l.name && l.phone, (l.name || l.phone) && l.email].filter(Boolean).join(', ')}</small></td>
+                  <td><div className="person"><Avatar name={l.name} /><div><button className="rowlink" onClick={(e) => { e.stopPropagation(); onLead(l.id); }}>{l.name || l.phone || l.email}</button><small>{[l.name && l.phone, (l.name || l.phone) && l.email].filter(Boolean).join(', ')}</small></div></div></td>
                   <td className="reason">{why(l) || '-'}</td>
                   <td className="nowrap">{l.nextMeeting ? <b>{booking(l.nextMeeting)}</b> : '-'}</td>
                   <td>{l.callCount}</td>
@@ -112,8 +116,8 @@ export default function Leads({ onLead }) {
       )}
 
       {form && (
-        <div className="overlay" onClick={() => setForm(null)}>
-          <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={add} aria-label="Add lead">
+        <div className="overlay" onClick={() => setForm(null)} onKeyDown={(e) => { if (e.key === 'Escape') setForm(null); }}>
+          <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={add} role="dialog" aria-modal="true" aria-label="Add lead">
             <div className="sheet-head"><b>Add lead</b><button type="button" className="btn quiet sm" onClick={() => setForm(null)}>Close</button></div>
             <div className="chat">
               {error && <p className="err" role="alert">{error}</p>}

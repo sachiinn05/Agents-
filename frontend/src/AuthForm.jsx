@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, setToken } from './api.js';
+import Brand from './Brand.jsx';
 
 export default function AuthForm({ onDone }) {
   const [mode, setMode] = useState('login');
@@ -16,16 +17,23 @@ export default function AuthForm({ onDone }) {
   }
 
   return (
-    <main className="narrow auth">
-      <p className="logo plain">Voice Assistants</p>
+    <main className="auth">
+      <div className="scene">
+        <Brand />
+        <div className="scene-text">
+          <p className="scene-title">It answers the call and books the meeting</p>
+          <p>Every caller is saved as a lead, with the recording and transcript ready for your team</p>
+        </div>
+      </div>
+      <div className="auth-form">
       <h1>{signup ? 'Create an account' : 'Sign in'}</h1>
-      <p className="sub">{signup ? 'Set up a phone assistant for your school, clinic or business.' : 'Manage your phone assistants.'}</p>
+      <p className="sub">{signup ? 'Set up a phone assistant for your school, clinic or business' : 'Manage your phone assistants'}</p>
       <form onSubmit={submit}>
         {signup && <label className="field"><span className="lbl">Your name</span><input value={f.name} onChange={set('name')} autoComplete="name" required /></label>}
         <label className="field"><span className="lbl">Email</span><input type="email" value={f.email} onChange={set('email')} autoComplete="email" required /></label>
         <label className="field"><span className="lbl">Password</span>
           <input type="password" value={f.password} onChange={set('password')} minLength={8} autoComplete={signup ? 'new-password' : 'current-password'} required />
-          {signup && <small>Use at least 8 characters.</small>}
+          {signup && <small>Use at least 8 characters</small>}
         </label>
         {error && <p className="err" role="alert">{error}</p>}
         <button className="btn full" type="submit" disabled={busy}>{busy ? 'Please wait...' : signup ? 'Create account' : 'Sign in'}</button>
@@ -33,6 +41,7 @@ export default function AuthForm({ onDone }) {
       <p className="swap">{signup ? 'Already have an account? ' : 'New here? '}
         <button type="button" className="link" onClick={() => { setMode(signup ? 'login' : 'signup'); setError(''); }}>{signup ? 'Sign in' : 'Create an account'}</button>
       </p>
+      </div>
     </main>
   );
 }

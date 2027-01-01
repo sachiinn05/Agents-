@@ -42,11 +42,11 @@ export default function CallSheet({ id, onClose }) {
               <section><h3>Recording</h3><Recording call={call} /></section>
               <section>
                 <div className="sec-head"><h3>Summary</h3><button className="link" disabled={busy} onClick={resummarize}>{busy ? 'Writing...' : 'Write again'}</button></div>
-                <p>{call.summary || 'No summary yet.'}</p>
+                <p>{call.summary || 'No summary yet'}</p>
               </section>
               <section>
                 <div className="sec-head"><h3>Transcript</h3>{call.transcript.length > 0 && <button className="btn quiet sm" onClick={() => downloadTranscript(call)}>Download transcript</button>}</div>
-                {call.transcript.length === 0 && <p className="sub">No conversation was recorded for this call.</p>}
+                {call.transcript.length === 0 && <p className="sub">No conversation was recorded for this call</p>}
                 <div className="lines">
                   {call.transcript.map((t, i) => (
                     <p key={i} className={`line ${t.role === 'agent' ? 'ag' : 'cl'}`}><small>{t.role === 'agent' ? call.agentName || 'Assistant' : 'Caller'}</small>{t.text}</p>

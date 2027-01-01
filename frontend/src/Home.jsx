@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from './api.js';
 import Toggle from './Toggle.jsx';
+import Blank from './Blank.jsx';
 import { KIND_LABEL } from './lib.js';
 
 export default function Home({ agents, live, onOpen, onCalls, onNew, onChanged }) {
@@ -19,7 +20,7 @@ export default function Home({ agents, live, onOpen, onCalls, onNew, onChanged }
   return (
     <>
       <div className="head">
-        <div><h1>Your assistants</h1><p className="sub">Each assistant answers phone calls for one business.</p></div>
+        <div><h1>Your assistants</h1><p className="sub">Each assistant answers phone calls for one business</p></div>
         {agents.length > 0 && <button className="btn" onClick={onNew}>Add an assistant</button>}
       </div>
 
@@ -30,7 +31,7 @@ export default function Home({ agents, live, onOpen, onCalls, onNew, onChanged }
         </div>
         {live.number && <button className="btn quiet" onClick={copy}>{copied ? 'Copied' : 'Copy number'}</button>}
         <p className="numnote">
-          {answering ? <>Right now, <b>{answering.orgName}</b> answers this number.</> : 'Nobody is answering this number yet. Switch one on below.'}
+          {answering ? <><span className="on-dot" /> Right now, <b>{answering.orgName}</b> answers this number.</> : 'Nobody is answering this number yet. Switch one on below.'}
           {' '}Only one assistant can answer at a time, so switching one on switches the other off.
         </p>
       </div>
@@ -38,11 +39,10 @@ export default function Home({ agents, live, onOpen, onCalls, onNew, onChanged }
       {error && <p className="err" role="alert">{error}</p>}
 
       {agents.length === 0 ? (
-        <div className="blank">
-          <h2>Create your first assistant</h2>
+        <Blank figure="unplugged" title="Create your first assistant">
           <p>It takes about two minutes. You tell it about your business, and it answers your callers.</p>
           <button className="btn" onClick={onNew}>Add an assistant</button>
-        </div>
+        </Blank>
       ) : (
         <ul className="list">
           {agents.map((a) => {

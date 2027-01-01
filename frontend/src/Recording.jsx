@@ -18,7 +18,7 @@ export default function Recording({ call }) {
   }, [call.id, call.recordingUrl, call.hasRecording]);
 
   if (error) return <p className="err" role="alert">{error}</p>;
-  if (!audio) return <p className="sub">{call.hasRecording ? 'Loading recording...' : 'No recording for this call.'}</p>;
+  if (!audio) return <p className="sub">{call.hasRecording ? 'Loading recording...' : 'No recording for this call'}</p>;
   return (
     <div className="player">
       <audio controls src={audio.src} />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { STATUSES, cap, when, dur, dayLabel, time12, bookingState, BOOKING_LABEL } from './lib.js';
+import Chevron from './Chevron.jsx';
 import CallSheet from './CallSheet.jsx';
 
 const FIELDS = ['name', 'phone', 'email', 'reason', 'notes', 'status'];
@@ -26,12 +27,12 @@ export default function LeadPage({ id, onBack }) {
     try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   const setLead = (lead) => { setData((d) => ({ ...d, lead })); };
-  const save = (e) => { e.preventDefault(); run(async () => { const l = await api(`/leads/${id}`, { method: 'PUT', body: f }); setLead(l); setF(pick(l)); setMsg('Saved.'); }); };
+  const save = (e) => { e.preventDefault(); run(async () => { const l = await api(`/leads/${id}`, { method: 'PUT', body: f }); setLead(l); setF(pick(l)); setMsg('Saved'); }); };
   const confirmMsg = () => run(async () => { setLead(await api(`/leads/${id}/confirm`, { method: 'POST' })); });
   const remove = () => { if (confirm('Delete this lead? Its calls and bookings stay.')) run(async () => { await api(`/leads/${id}`, { method: 'DELETE' }); onBack(); }); };
   const set = (k) => (e) => { setMsg(''); setF({ ...f, [k]: e.target.value }); };
 
-  const back = <button className="back" onClick={onBack}>&larr; All leads</button>;
+  const back = <button className="back" onClick={onBack}><Chevron /> All leads</button>;
   if (!data) return <>{back}{error ? <p className="err" role="alert">{error}</p> : <p className="sub">Loading...</p>}</>;
   const { lead, calls, meetings } = data;
   const dirty = JSON.stringify(f) !== JSON.stringify(pick(lead));
@@ -55,7 +56,7 @@ export default function LeadPage({ id, onBack }) {
           {error && <p className="err" role="alert">{error}</p>}
           <hr />
           <h3>Confirmations</h3>
-          {lead.notifications.length === 0 ? <p className="sub">None sent yet.</p> : (
+          {lead.notifications.length === 0 ? <p className="sub">None sent yet</p> : (
             <ul className="plain">{lead.notifications.map((n, i) => <li key={i}><small>{n.channel === 'email' ? 'Email' : 'WhatsApp'} to {n.to}: {n.status}{n.provider === 'dummy' ? ' (test mode, nothing was really sent)' : ''}, {when(n.at)}</small></li>)}</ul>
           )}
           <div className="rowbtns">
@@ -67,7 +68,7 @@ export default function LeadPage({ id, onBack }) {
         <div>
           <section className="panel">
             <h2>Bookings</h2>
-            {meetings.length === 0 ? <p className="sub">No bookings yet.</p> : (
+            {meetings.length === 0 ? <p className="sub">No bookings yet</p> : (
               <ul className="rows-list">{meetings.map((m) => (
                 <li key={m.id}>
                   <div><b>{dayLabel(m.localDate, { weekday: 'short', day: 'numeric', month: 'long' })}, {time12(m.localTime)}</b><small>{[m.purpose, `${m.durationMin} min`].filter(Boolean).join(', ')}</small></div>
@@ -78,7 +79,7 @@ export default function LeadPage({ id, onBack }) {
           </section>
           <section className="panel">
             <h2>Calls</h2>
-            {calls.length === 0 ? <p className="sub">No calls from this lead yet.</p> : (
+            {calls.length === 0 ? <p className="sub">No calls from this lead yet</p> : (
               <ul className="rows-list">{calls.map((c) => (
                 <li key={c.id}>
                   <div><b>{when(c.startedAt)}</b> <small className="inline">{dur(c.duration)}</small><p>{c.summary || c.reason || 'No summary yet.'}</p></div>

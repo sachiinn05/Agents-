@@ -3,6 +3,7 @@ import { usePoll } from './usePoll.js';
 import { api } from './api.js';
 import { when, dur } from './lib.js';
 import CallSheet from './CallSheet.jsx';
+import Blank from './Blank.jsx';
 
 // Calls of one assistant (the "Calls" tab in its editor).
 export default function CallLog({ agent }) {
@@ -19,7 +20,7 @@ export default function CallLog({ agent }) {
     <>
       {error && <p className="err" role="alert">{error}</p>}
       {calls === null ? null : calls.length === 0 ? (
-        <div className="blank"><h2>No calls yet</h2><p>When someone calls your number while this assistant is switched on, the call appears here.</p></div>
+        <Blank figure="calls" title="No calls yet"><p>When someone calls your number while this assistant is switched on, the call appears here.</p></Blank>
       ) : (
         <ul className="list">
           {calls.map((c) => (

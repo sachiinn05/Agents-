@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from './api.js';
 import Toggle from './Toggle.jsx';
+import Chevron from './Chevron.jsx';
 import CallLog from './CallLog.jsx';
 import { KIND_LABEL } from './lib.js';
 
@@ -52,7 +53,7 @@ export default function Editor({ agent, presets, live, tab, setTab, onBack, onSa
 
   return (
     <div className="narrow wide">
-      <button className="back" onClick={onBack}>&larr; All assistants</button>
+      <button className="back" onClick={onBack}><Chevron /> All assistants</button>
       <div className="head">
         <div>
           <h1>{isNew ? 'Add an assistant' : agent.orgName}</h1>
@@ -91,18 +92,18 @@ export default function Editor({ agent, presets, live, tab, setTab, onBack, onSa
 
           <div className="two">
             <label className="field"><span className="lbl">Business or organisation name</span><input value={f.orgName} onChange={set('orgName')} placeholder="Example: Glow Salon" required /></label>
-            <label className="field"><span className="lbl">Assistant name</span><input value={f.agentName} onChange={set('agentName')} placeholder="Example: Riya" required /><small>The name callers hear.</small></label>
+            <label className="field"><span className="lbl">Assistant name</span><input value={f.agentName} onChange={set('agentName')} placeholder="Example: Riya" required /><small>The name callers hear</small></label>
           </div>
 
           <label className="field"><span className="lbl">What the assistant says first</span>
             <textarea rows={2} value={f.greeting} onChange={set('greeting')} required />
-            <small>{'{{org}}'} is replaced with the business name.</small>
+            <small>{'{{org}}'} is replaced with the business name</small>
           </label>
 
           <label className="field"><span className="lbl">Instructions</span>
             <textarea rows={8} value={f.instructions} onChange={set('instructions')} required
               placeholder={'Tell the assistant what to do. For example:\nYou answer calls for a hair salon. Help with services, prices and timings. Use only the information given. Keep answers short and polite.'} />
-            <small>What it should help with, what it must not do, and how it should sound.</small>
+            <small>What it should help with, what it must not do, and how it should sound</small>
           </label>
 
           <label className="field"><span className="lbl">Information it can use</span>
@@ -140,7 +141,7 @@ export default function Editor({ agent, presets, live, tab, setTab, onBack, onSa
 
           <div className="savebar">
             <button className="btn" type="submit" disabled={saving || (!isNew && !dirty)}>{saving ? 'Saving...' : isNew ? 'Create assistant' : 'Save changes'}</button>
-            <span className={error ? 'err' : 'okmsg'} role={error ? 'alert' : undefined}>{error || msg || (!isNew && dirty ? 'You have changes that are not saved.' : '')}</span>
+            <span className={error ? 'err' : 'okmsg'} role={error ? 'alert' : undefined}>{error || msg || (!isNew && dirty ? 'You have unsaved changes' : '')}</span>
             {!isNew && <button type="button" className="link danger" onClick={remove}>Delete this assistant</button>}
           </div>
         </form>
